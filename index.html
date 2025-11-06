@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>โปรแกรมสร้างสลิปเงินเดือนออนไลน์</title>
+    
+    <!-- NEW: Favicon links (Web Icon) -->
+    <!-- Standard Favicon (most browsers) -->
+    <link rel="icon" href="1.jpg" type="image/jpeg">
+    <!-- Apple Touch Icon (for iOS home screen) -->
+    <link rel="apple-touch-icon" href="1.jpg">
+    <!-- (Note: Using a .jpg as a favicon is not standard. .png or .ico is recommended for best compatibility) -->
+
+    <!-- Load Tailwind CSS CDN --><script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load html2canvas for JPEG generation --><script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <!-- Use Inter font --><style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Noto+Sans+Thai:wght@100..900&display=swap');
+        body {
+            font-family: 'Noto Sans Thai', 'Inter', sans-serif;
+            background-color: #f7f7f7;
+            padding: 20px;
+        }
+        .payslip-container {
+            width: 100%;
+            max-width: 900px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+        .payslip-header-text {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: #04713F; /* Primary Color: 04713F */
+        }
+        .data-label {
+            /* Body Font (Paragraphs): 4E4E4E */
+            @apply text-sm text-[#4E4E4E];
+        }
+        .data-value {
+             /* Main Font (Headings/Bold): 222222 */
+            @apply text-sm font-medium text-[#222222] text-right;
+        }
+        
+        /* ----------------------------------------------------- */
+        /* Custom styles for printing - A4 Fit to Page */
+        /* ----------------------------------------------------- */
+
+        @media print {
+            /* Removed unused CSS variables */
+
+            /* Set A4 Portrait/Landscape based on class injected by JS */
+            @page {
+                size: A4 portrait; /* Default: Portrait */
+                margin: 0.5cm;
+            }
+            .landscape-print @page {
+                size: A4 landscape;
+            }
+
+            body {
+                background: none;
+                padding: 0;
+                width: 100%; 
+                height: 100%;
+                margin: 0;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .payslip-container {
+                /* Maximize dimensions based on browser print area */
+                width: 100%; 
+                max-width: 100%;
+                height: auto; 
+                max-height: none; 
+
+                box-shadow: none;
+                margin: 0;
+                padding: 30px; /* Increase print padding slightly */
+                border: 1px solid #000;
+                
+                /* General font scaling for print clarity */
+                font-size: 110%; 
+            }
+            /* Adjust specific font sizes for better print output */
+            .data-label, .data-value {
+                font-size: 11pt !important;
+            }
+            .payslip-header-text {
+                 font-size: 14pt !important;
+            }
+            /* Ensure signature block is also scaled */
+            .text-lg.font-bold, .text-2xl.font-bold {
+                font-size: 18pt !important;
+            }
+            .text-right.text-sm > div {
+                 font-size: 11pt !important;
+            }
+        }
+
+        #statusMessage {
+            opacity: 0;
+            transition: opacity 0.3s ease-in-out;
+            background-color: #04713F; /* Primary Color */
+            color: #FFFFFF; /* Secondary Color */
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        // New Brand Identity Colors
+                        'primary-brand': '#04713F', // Primary Color
+                        'accent-dark': '#373737',  // Accent Color
+                        'heading-dark': '#222222', // Main Font (Headings)
+                        'body-dark': '#4E4E4E',    // Body Font (Paragraphs)
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="min-h-screen">
+
+    <!-- Custom Status Message Area (for non-alert feedback) --><div id="statusMessage" class="fixed top-4 right-4 p-3 rounded-lg shadow-xl z-50">
+        <!-- Message will be displayed here --></div>
+
+    <div class="max-w-7xl mx-auto bg-white rounded-xl shadow-2xl p-6 md:p-10">
+        <!-- ADDED no-print CLASS HERE -->
+        <h1 class="text-3xl font-bold text-center text-primary-brand mb-8 no-print">
+            เครื่องมือสร้างสลิปเงินเดือน (Pay Slip Generator)
+        </h1>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-10">
+            
+            <!-- INPUT FORM (Left Column) --><div class="no-print lg:col-span-1 p-4 bg-gray-50 rounded-lg shadow-md h-full">
+                <h2 class="text-xl font-semibold mb-4 text-heading-dark">1. ป้อนข้อมูล</h2>
+                <form id="payslipForm" class="space-y-4">
+                    
+                    <!-- Template Selector --><div class="border-b pb-4">
+                        <h3 class="font-medium text-primary-brand mb-2">แม่แบบพนักงาน (Local Storage)</h3>
+                        <label class="block data-label">โหลดข้อมูลพนักงาน:</label>
+                        <select id="templateSelector" onchange="loadSelectedTemplate()" class="w-full p-2 border rounded-md data-input bg-white text-accent-dark">
+                            <option value="">-- เลือกพนักงานเพื่อโหลดข้อมูล --</option>
+                        </select>
+                        <!-- Removed Firebase Status -->
+                    </div>
+
+                    <!-- Company/Period Info --><div class="border-b pb-4">
+                        <h3 class="font-medium text-primary-brand mb-2">ข้อมูลบริษัทและรอบการจ่าย</h3>
+                        <input type="text" id="companyName" value="คลินิกหมอประกิต" placeholder="ชื่อบริษัท" class="w-full p-2 border rounded-md data-input text-accent-dark">
+                        <input type="text" id="companyAddress" value="1484 หมู่ 12 ต.เมืองพาน อ.พาน จ.เชียงราย" placeholder="ที่อยู่บริษัท" class="w-full p-2 border rounded-md mt-2 data-input text-accent-dark">
+                        <input type="text" id="bankAcc" value="" placeholder="เลขที่บัญชีธนาคาร" class="w-full p-2 border rounded-md mt-2 data-input text-accent-dark">
+                        
+                        <label class="block data-label mt-2">รอบเงินเดือนเริ่มต้น:</label>
+                        <input type="date" id="payrollStartDate" value="2025-11-01" class="w-full p-2 border rounded-md data-input text-accent-dark">
+                        <label class="block data-label mt-2">รอบเงินเดือนสิ้นสุด:</label>
+                        <input type="date" id="payrollEndDate" value="2025-11-30" class="w-full p-2 border rounded-md data-input text-accent-dark">
+                        
+                        <label class="block data-label mt-2">วันที่จ่ายเงิน:</label>
+                        <input type="date" id="paymentDate" value="2025-11-30" class="w-full p-2 border rounded-md data-input text-accent-dark">
+                    </div>
+
+                    <!-- Employee Info --><div class="border-b pb-4">
+                        <h3 class="font-medium text-primary-brand mb-2">ข้อมูลพนักงาน</h3>
+                        <input type="text" id="empName" value="" placeholder="ชื่อพนักงาน" class="w-full p-2 border rounded-md data-input text-accent-dark">
+                        <input type="text" id="empCode" value="" placeholder="รหัสพนักงาน (ID สำหรับบันทึกแม่แบบ)" class="w-full p-2 border rounded-md mt-2 data-input text-accent-dark">
+                        <input type="text" id="position" value="" placeholder="ตำแหน่ง" class="w-full p-2 border rounded-md mt-2 data-input text-accent-dark">
+                    </div>
+
+                    <!-- Earnings --><div class="border-b pb-4">
+                        <h3 class="font-medium text-primary-brand mb-2">รายรับ (Earnings)</h3>
+                        <div class="flex flex-col space-y-1">
+                            <label class="data-label">เงินเดือน/ค่าจ้าง:</label>
+                            <input type="number" id="salary" value="0.00" min="0" class="w-full p-2 border rounded-md text-right earnings-input text-accent-dark">
+                            <label class="data-label">ค่าล่วงเวลา (OT):</label>
+                            <input type="number" id="overtime" value="0.00" min="0" class="w-full p-2 border rounded-md text-right earnings-input text-accent-dark">
+                            <label class="data-label">ค่าคอมมิชชั่น:</label>
+                            <input type="number" id="commission" value="0.00" min="0" class="w-full p-2 border rounded-md text-right earnings-input text-accent-dark">
+                            <label class="data-label">โบนัส:</label>
+                            <input type="number" id="bonus" value="0.00" min="0" class="w-full p-2 border rounded-md text-right earnings-input text-accent-dark">
+                            <label class="data-label">รายได้อื่นๆ:</label>
+                            <input type="number" id="otherEarnings" value="0.00" min="0" class="w-full p-2 border rounded-md text-right earnings-input text-accent-dark">
+                        </div>
+                    </div>
+
+                    <!-- Deductions --><div>
+                        <h3 class="font-medium text-primary-brand mb-2">รายการหัก (Deductions)</h3>
+                        <div class="flex flex-col space-y-1">
+                            
+                            <label class="data-label">ภาษี ณ ที่จ่าย (Withholding Tax):</label>
+                            <input type="number" id="withholdingTax" value="0.00" min="0" class="w-full p-2 border rounded-md text-right deductions-input text-accent-dark">
+                            <label class="data-label">หักขาด/ลา/มาสาย:</label>
+                            <input type="number" id="absentLate" value="0.00" min="0" class="w-full p-2 border rounded-md text-right deductions-input text-accent-dark">
+                            <label class="data-label">รายการหักอื่นๆ:</label>
+                            <input type="number" id="otherDeductions" value="0.00" min="0" class="w-full p-2 border rounded-md text-right deductions-input text-accent-dark">
+                        </div>
+                    </div>
+
+                    <!-- Remarks --><div class="pt-4">
+                        <h3 class="font-medium text-primary-brand mb-2">หมายเหตุ</h3>
+                        <textarea id="remarks" rows="2" placeholder="เพิ่มหมายเหตุ (ถ้ามี)" class="w-full p-2 border rounded-md text-accent-dark"></textarea>
+                    </div>
+                </form>
+
+                <!-- NEW: Print Orientation Selector -->
+                <div class="mt-6 pt-4 border-t border-gray-300">
+                    <h3 class="font-medium text-primary-brand mb-2">รูปแบบการพิมพ์ PDF</h3>
+                    <div class="flex space-x-4">
+                        <label class="inline-flex items-center">
+                            <input type="radio" name="printOrientation" value="portrait" checked class="form-radio text-primary-brand h-4 w-4">
+                            <span class="ml-2 data-label">แนวตั้ง (A4 Vertical)</span>
+                        </label>
+                        <label class="inline-flex items-center">
+                            <input type="radio" name="printOrientation" value="landscape" class="form-radio text-primary-brand h-4 w-4">
+                            <span class="ml-2 data-label">แนวนอน (A4 Horizontal)</span>
+                        </label>
+                    </div>
+                </div>
+
+
+                <!-- Template Save Button --><button onclick="saveTemplate()" class="mt-4 w-full py-2 bg-primary-brand text-white font-semibold rounded-lg hover:opacity-90 transition duration-300 shadow-lg">
+                    บันทึกข้อมูลนี้เป็นแม่แบบ
+                </button>
+
+                <!-- NEW: Delete Template Button -->
+                <button onclick="deleteTemplate()" id="deleteTemplateBtn" class="mt-2 w-full py-2 bg-red-600 text-white font-semibold rounded-lg hover:bg-red-700 transition duration-300 shadow-lg">
+                    ลบแม่แบบที่เลือก
+                </button>
+
+                <!-- NEW: Clear Form Button -->
+                <button onclick="clearForm()" class="mt-2 w-full py-2 bg-gray-500 text-white font-semibold rounded-lg hover:bg-gray-600 transition duration-300 shadow-lg">
+                    ล้างข้อมูลในฟอร์ม
+                </button>
+
+                <!-- PDF Button (Uses browser print for "Save as PDF") --><button onclick="printPayslip()" class="mt-3 w-full py-3 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-700 transition duration-300 shadow-lg">
+                    พิมพ์ (เลือก "บันทึกเป็น PDF" ในหน้าต่างปริ้น)
+                </button>
+                
+                <!-- JPEG Button (Uses html2canvas) --><button onclick="generateJPEG()" class="mt-3 w-full py-3 bg-orange-500 text-white font-semibold rounded-lg hover:bg-orange-600 transition duration-300 shadow-lg">
+                    ดาวน์โหลดเป็น JPEG
+                </button>
+            </div>
+            
+            <!-- PAYSLIP PREVIEW (Right Column) --><div id="payslipOutput" class="lg:col-span-2 bg-white border border-gray-300 rounded-lg shadow-xl p-6">
+                <div class="payslip-container mx-auto">
+                    <!-- HEADER -->
+                    <div class="flex justify-between items-start border-b border-gray-400 pb-2 mb-4">
+                        <div class="flex items-start space-x-3">
+                            <!-- Logo Area -->
+                            <div class="w-16 h-16 flex-shrink-0">
+                                <img id="companyLogo" 
+                                     src="1.jpg" 
+                                     alt="Company Logo" 
+                                     class="w-full h-full object-contain" 
+                                     onerror="this.style.display='none'; document.getElementById('logoFallback').style.display='flex';">
+                                <!-- Fallback text/placeholder if the image fails to load -->
+                                <div id="logoFallback" class="hidden text-xs text-red-500 font-bold w-full h-full items-center justify-center border border-dashed border-red-500">
+                                    LOGO
+                                </div>
+                            </div>
+                            
+                            <!-- Company Info -->
+                            <div class="mt-0">
+                                <div id="outputCompanyName" class="text-lg font-bold text-primary-brand">คลินิกหมอประกิต</div>
+                                <div id="outputCompanyAddress" class="text-sm text-accent-dark">1484 หมู่ 12 ต.เมืองพาน อ.พาน จ.เชียงราย</div>
+                            </div>
+                        </div>
+                        
+                        <!-- Employee Info -->
+                        <div class="text-right text-sm pt-1">
+                            <div id="outputEmpData" class="text-sm text-accent-dark">
+                                <span id="outputEmpName"></span> (<span id="outputEmpCode"></span>)
+                            </div>
+                            <div id="outputPosition" class="text-sm text-accent-dark">
+                                ตำแหน่ง: <span class="font-medium"></span>
+                            </div>
+                        </div>
+                    </div>
+
+
+                    <!-- TITLE AND PERIOD --><div class="flex justify-between items-start mb-4">
+                        <div class="text-2xl font-bold text-heading-dark">สลิปเงินเดือน / Pay Slip</div>
+                        <div class="text-right text-sm">
+                            <div class="data-label">รอบเงินเดือน: <span id="outputPayrollPeriod" class="font-medium text-heading-dark">01 พ.ย. 2568 - 30 พ.ย. 2568</span></div>
+                            <div class="data-label">Payment Date: <span id="outputPaymentDate" class="font-medium text-heading-dark">30 พ.ย. 2568</span></div>
+                            <div class="data-label">เลขที่บัญชี: <span id="outputBankAcc" class="font-medium text-heading-dark"></span></div>
+                        </div>
+                    </div>
+
+                    <!-- EARNINGS & DEDUCTIONS TABLE --><div class="grid grid-cols-2 gap-0 border-t border-b border-gray-400">
+                        
+                        <!-- Left Panel: Earnings --><div class="p-3 border-r border-gray-300">
+                            <div class="payslip-header-text mb-3">เงินได้ Earnings</div>
+                            
+                            <div class="space-y-1">
+                                <div class="flex justify-between">
+                                    <span class="data-label">เงินเดือน/ค่าจ้าง (Salary/Wage)</span>
+                                    <span id="displaySalary" class="data-value">0.00</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="data-label">ค่าล่วงเวลา (Overtime)</span>
+                                    <span id="displayOvertime" class="data-value">0.00</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="data-label">ค่าคอมมิชชั่น (Commission)</span>
+                                    <span id="displayCommission" class="data-value">0.00</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="data-label">โบนัส (Bonus)</span>
+                                    <span id="displayBonus" class="data-value">0.00</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="data-label">เงินได้อื่นๆ (Others)</span>
+                                    <span id="displayOtherEarnings" class="data-value">0.00</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right Panel: Deductions --><div class="p-3">
+                            <div class="payslip-header-text mb-3">รายการหัก Deductions</div>
+
+                            <div class="space-y-1">
+                                <div class="flex justify-between">
+                                    <span class="data-label">ภาษี ณ ที่จ่าย (Withholding Tax)</span>
+                                    <span id="displayWithholdingTax" class="data-value">0.00</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="data-label">หักขาด/ลา/มาสาย (Absent/Leave/Late)</span>
+                                    <span id="displayAbsentLate" class="data-value">0.00</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="data-label">รายการหักอื่นๆ (Others)</span>
+                                    <span id="displayOtherDeductions" class="data-value">0.00</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TOTALS AND NET PAY --><div class="grid grid-cols-2 gap-0 pt-4">
+                        
+                        <!-- Left Panel: Totals (YTD removed) --><div class="p-3 border-r border-gray-300">
+                            <!-- YTD Block removed here --><div class="space-y-1 border-t pt-2 border-gray-300">
+                                <div class="flex justify-between font-semibold">
+                                    <span class="text-base text-accent-dark">รวมเงินได้ (Total Earnings)</span>
+                                    <span id="displayTotalEarnings" class="text-base text-heading-dark">0.00</span>
+                                </div>
+                                <div class="flex justify-between font-semibold">
+                                    <span class="text-base text-accent-dark">รวมรายการหัก (Total Deductions)</span>
+                                    <span id="displayTotalDeductions" class="text-base text-heading-dark">0.00</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right Panel: Net Pay --><div class="p-3">
+                            <div class="space-y-1">
+                                <div class="flex justify-between items-end mt-2 pt-2 border-t border-gray-300">
+                                    <span class="text-lg font-bold text-primary-brand">เงินได้สุทธิ (Net Pay)</span>
+                                    <span id="displayNetPay" class="text-lg font-bold text-primary-brand">0.00</span>
+                                </div>
+                                
+                                <div class="mt-8 text-center pt-4 border-t border-dashed border-gray-300">
+                                    <p class="data-label">ลายเซ็นผู้จ่ายเงิน</p>
+                                    <p class="data-label font-bold text-heading-dark">นาย ศุภณัฐ ชัยลังกา</p>
+                                    <p class="data-label font-medium mt-1">Employer's Signature</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- REMARKS & FOOTER --><div class="border-t border-gray-400 pt-3 mt-4">
+                        <div class="text-xs text-body-dark">
+                            <span class="font-semibold">หมายเหตุ:</span> <span id="outputRemarks"></span>
+                        </div>
+                        <div class="mt-4 p-2 bg-gray-100 rounded text-xs text-center text-body-dark">
+                            ข้อมูลเงินเดือนและค่าจ้างเป็นข้อมูลส่วนบุคคล ห้ามเปิดเผยโดยไม่ได้รับอนุญาต การเปิดเผยถือเป็นการฝ่าฝืนนโยบายของสถาบัน/หน่วยงานและการกระทำที่ผิดกฎหมาย
+                            Salary and wages are confidential information. Disclosure is strictly prohibited. This document is only valid with an authorized signature and company stamp.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- LOCAL STORAGE UTILITY ---
+        const STORAGE_KEY = 'payslipTemplates';
+
+        const getTemplates = () => {
+            try {
+                const json = localStorage.getItem(STORAGE_KEY);
+                return json ? JSON.parse(json) : {};
+            } catch (error) {
+                console.error("Error reading from localStorage:", error);
+                return {};
+            }
+        };
+
+        const saveTemplates = (templates) => {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(templates));
+            } catch (error) {
+                console.error("Error writing to localStorage:", error);
+                alertUser("เกิดข้อผิดพลาดในการบันทึกข้อมูลลง Local Storage (พื้นที่เต็ม?)");
+            }
+        };
+
+
+        // --- UI ALERT / CUSTOM MODAL ---
+        const alertUser = (message) => {
+            const statusArea = document.getElementById('statusMessage');
+            statusArea.textContent = message;
+            statusArea.style.opacity = 1; // Show
+            
+            // Hide after 4 seconds
+            setTimeout(() => { 
+                statusArea.style.opacity = 0;
+            }, 4000);
+        };
+
+        // --- TEMPLATE FUNCTIONS (LOCAL STORAGE) ---
+
+        const saveTemplate = () => {
+            const empCode = document.getElementById('empCode').value.trim();
+            const empName = document.getElementById('empName').value.trim();
+
+            if (!empCode) {
+                alertUser("กรุณาระบุ 'รหัสพนักงาน' เพื่อใช้เป็น ID สำหรับบันทึกแม่แบบ");
+                return;
+            }
+
+            try {
+                const templates = getTemplates();
+                const templateData = {
+                    // Info
+                    empName: empName,
+                    position: document.getElementById('position').value,
+                    // ADDED bankAcc
+                    bankAcc: document.getElementById('bankAcc').value, 
+                    // Earnings 
+                    salary: document.getElementById('salary').value,
+                    overtime: document.getElementById('overtime').value,
+                    commission: document.getElementById('commission').value,
+                    bonus: document.getElementById('bonus').value,
+                    otherEarnings: document.getElementById('otherEarnings').value,
+                    // Deductions
+                    withholdingTax: document.getElementById('withholdingTax').value,
+                    absentLate: document.getElementById('absentLate').value,
+                    otherDeductions: document.getElementById('otherDeductions').value,
+                };
+
+                templates[empCode] = templateData;
+                saveTemplates(templates);
+
+                alertUser(`บันทึกแม่แบบพนักงาน (${empName}) รหัส ${empCode} สำเร็จแล้ว!`);
+                loadTemplateNames(); // Refresh selector
+            } catch (error) {
+                console.error("Error saving template:", error);
+                alertUser("เกิดข้อผิดพลาดในการบันทึกแม่แบบ กรุณาตรวจสอบคอนโซล");
+            }
+        };
+
+        // NEW: Delete Template Function
+        const deleteTemplate = () => {
+            const selector = document.getElementById('templateSelector');
+            const empCode = selector.value;
+            const empName = selector.options[selector.selectedIndex]?.text || empCode;
+
+            if (!empCode) {
+                alertUser("กรุณาเลือกแม่แบบที่ต้องการลบจากรายการ");
+                return;
+            }
+
+            try {
+                // Since confirm() is disallowed, we proceed with deletion after user action.
+                const templates = getTemplates();
+                delete templates[empCode];
+                saveTemplates(templates);
+
+                alertUser(`ลบแม่แบบ "${empName}" สำเร็จแล้ว!`);
+                loadTemplateNames(); // Refresh selector
+                clearForm(true); // Clear form after deletion
+            } catch (error) {
+                console.error("Error deleting template:", error);
+                alertUser("เกิดข้อผิดพลาดในการลบแม่แบบ");
+            }
+        };
+
+        const loadSelectedTemplate = () => {
+            const selector = document.getElementById('templateSelector');
+            const empCode = selector.value;
+
+            if (!empCode) return;
+
+            try {
+                const templates = getTemplates();
+                const data = templates[empCode];
+
+                if (data) {
+                    // Set Employee Info
+                    document.getElementById('empCode').value = empCode;
+                    document.getElementById('empName').value = data.empName || '';
+                    document.getElementById('position').value = data.position || '';
+                    // RESTORE bankAcc
+                    document.getElementById('bankAcc').value = data.bankAcc || ''; 
+
+                    // Set Earnings
+                    document.getElementById('salary').value = data.salary || '0.00';
+                    document.getElementById('overtime').value = data.overtime || '0.00';
+                    document.getElementById('commission').value = data.commission || '0.00';
+                    document.getElementById('bonus').value = data.bonus || '0.00';
+                    document.getElementById('otherEarnings').value = data.otherEarnings || '0.00';
+
+                    // Set Deductions
+                    document.getElementById('withholdingTax').value = data.withholdingTax || '0.00';
+                    document.getElementById('absentLate').value = data.absentLate || '0.00';
+                    document.getElementById('otherDeductions').value = data.otherDeductions || '0.00';
+                    
+                    updatePayslip(); // Recalculate and update display
+                    alertUser(`โหลดแม่แบบพนักงานรหัส ${empCode} (${data.empName || 'ไม่ระบุชื่อ'}) สำเร็จ`);
+                } else {
+                    alertUser("ไม่พบแม่แบบสำหรับรหัสพนักงานนี้");
+                }
+            } catch (error) {
+                console.error("Error loading template:", error);
+                alertUser("เกิดข้อผิดพลาดในการโหลดแม่แบบ กรุณาตรวจสอบคอนโซล");
+            }
+        };
+
+        const loadTemplateNames = () => {
+            try {
+                const templates = getTemplates();
+                const selector = document.getElementById('templateSelector');
+                const currentSelection = selector.value;
+                
+                // Clear existing options, keep the default one
+                selector.innerHTML = '<option value="">-- เลือกพนักงานเพื่อโหลดข้อมูล --</option>'; 
+                
+                // Get keys and sort them alphabetically
+                const empCodes = Object.keys(templates).sort();
+
+                empCodes.forEach((empCode) => {
+                    const data = templates[empCode];
+                    const option = document.createElement('option');
+                    option.value = empCode;
+                    option.textContent = `${data.empName || 'ไม่ระบุชื่อ'} (${empCode})`;
+                    selector.appendChild(option);
+                });
+                
+                // Restore selection if it still exists
+                if (currentSelection && selector.querySelector(`option[value="${currentSelection}"]`)) {
+                    selector.value = currentSelection;
+                }
+            } catch (error) {
+                console.error("Error loading template names:", error);
+            }
+        };
+
+        // NEW: Clear Form Function
+        const clearForm = (resetTemplateSelector = true) => {
+            // 1. Reset static fields (keep company info and initial date)
+            document.getElementById('companyName').value = "คลินิกหมอประกิต";
+            document.getElementById('companyAddress').value = "1484 หมู่ 12 ต.เมืองพาน อ.พาน จ.เชียงราย";
+            document.getElementById('bankAcc').value = "";
+            document.getElementById('payrollStartDate').value = "2025-11-01";
+            document.getElementById('payrollEndDate').value = "2025-11-30";
+            document.getElementById('paymentDate').value = "2025-11-30";
+            document.getElementById('remarks').value = "";
+
+            // 2. Reset employee data fields
+            document.getElementById('empName').value = "";
+            document.getElementById('empCode').value = "";
+            document.getElementById('position').value = "";
+            
+            // 3. Reset numeric fields (Earnings & Deductions)
+            const numericInputs = document.querySelectorAll('.earnings-input, .deductions-input');
+            numericInputs.forEach(input => {
+                input.value = "0.00";
+            });
+
+            // 4. Optionally reset template selector
+            if (resetTemplateSelector) {
+                document.getElementById('templateSelector').value = "";
+            }
+
+            // 5. Update the payslip display
+            updatePayslip();
+            alertUser("ล้างข้อมูลในฟอร์มเรียบร้อยแล้ว");
+        };
+
+        
+        // --- CORE PAYSLIP LOGIC ---
+
+        // Helper function to format date to Thai DD MMM YYYY
+        const formatDateForDisplay = (dateString) => {
+            if (!dateString) return 'ไม่ระบุวันที่';
+            try {
+                // Ensure dateString is in YYYY-MM-DD format for Date object
+                const date = new Date(dateString);
+                if (isNaN(date)) return 'รูปแบบไม่ถูกต้อง';
+
+                return date.toLocaleDateString('th-TH', { 
+                    year: 'numeric', 
+                    month: 'short', 
+                    day: 'numeric' 
+                });
+            } catch (e) {
+                return 'รูปแบบไม่ถูกต้อง';
+            }
+        };
+
+        // Helper function to format date to DD-MM-YYYY for filename/title
+        const formatDateForFilename = (dateString) => {
+            if (!dateString) return 'date'; // Fallback
+            try {
+                const parts = dateString.split('-'); // Assumes YYYY-MM-DD
+                if (parts.length === 3) {
+                    // Convert YYYY-MM-DD to DD-MM-YYYY
+                    return `${parts[2]}-${parts[1]}-${parts[0]}`;
+                }
+                return 'invalid-date';
+            } catch (e) {
+                return 'date-error';
+            }
+        };
+        
+        // Helper function to generate PDF title in the requested format
+        const generatePdfFilename = () => {
+            const empCode = document.getElementById('empCode').value.trim() || 'UNKNOWN';
+            const payrollStartDate = document.getElementById('payrollStartDate').value;
+            const payrollEndDate = document.getElementById('payrollEndDate').value;
+
+            // Get date parts in DD-MM-YYYY format and replace '-' with '/'
+            const formattedStart = formatDateForFilename(payrollStartDate).replace(/-/g, '/');
+            const formattedEnd = formatDateForFilename(payrollEndDate).replace(/-/g, '/');
+
+            // Format: รหัสพนักงาน - DD/MM/YYYY - DD/MM/YYYY
+            return `${empCode} - ${formattedStart} - ${formattedEnd}`;
+        }
+
+        // Helper function to format number to Thai currency string (e.g., 37,000.00)
+        const formatCurrency = (amount) => {
+            const num = parseFloat(amount);
+            if (isNaN(num)) return '0.00';
+            return num.toLocaleString('en-US', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+        };
+        
+        // Main calculation and update function
+        const updatePayslip = () => {
+            // 1. Get all input values (Data Inputs)
+            const inputs = {
+                // Info
+                companyName: document.getElementById('companyName').value,
+                companyAddress: document.getElementById('companyAddress').value, // NEW
+                bankAcc: document.getElementById('bankAcc').value,
+                payrollStartDate: document.getElementById('payrollStartDate').value,
+                payrollEndDate: document.getElementById('payrollEndDate').value,
+                paymentDate: document.getElementById('paymentDate').value,
+                empName: document.getElementById('empName').value,
+                empCode: document.getElementById('empCode').value,
+                position: document.getElementById('position').value,
+                remarks: document.getElementById('remarks').value,
+
+                // Earnings
+                salary: parseFloat(document.getElementById('salary').value || 0),
+                overtime: parseFloat(document.getElementById('overtime').value || 0),
+                commission: parseFloat(document.getElementById('commission').value || 0),
+                bonus: parseFloat(document.getElementById('bonus').value || 0),
+                otherEarnings: parseFloat(document.getElementById('otherEarnings').value || 0),
+
+                // Deductions (Social Security removed)
+                withholdingTax: parseFloat(document.getElementById('withholdingTax').value || 0),
+                absentLate: parseFloat(document.getElementById('absentLate').value || 0),
+                otherDeductions: parseFloat(document.getElementById('otherDeductions').value || 0),
+            };
+
+            // 2. Perform Calculations
+            const totalEarnings = inputs.salary + inputs.overtime + inputs.commission + inputs.bonus + inputs.otherEarnings;
+            // Social Security removed from totalDeductions calculation
+            const totalDeductions = inputs.withholdingTax + inputs.absentLate + inputs.otherDeductions;
+            const netPay = totalEarnings - totalDeductions;
+            
+            // 3. Update Payslip Information (Top Section)
+            document.getElementById('outputCompanyName').textContent = inputs.companyName;
+            document.getElementById('outputCompanyAddress').textContent = inputs.companyAddress; // NEW: Display company address
+            document.getElementById('outputEmpName').textContent = inputs.empName;
+            document.getElementById('outputEmpCode').textContent = inputs.empCode;
+            document.getElementById('outputPosition').textContent = inputs.position;
+            
+            // NEW: Payroll Period Display
+            const startDisplay = formatDateForDisplay(inputs.payrollStartDate);
+            const endDisplay = formatDateForDisplay(inputs.payrollEndDate);
+            document.getElementById('outputPayrollPeriod').textContent = `${startDisplay} - ${endDisplay}`;
+
+            document.getElementById('outputBankAcc').textContent = inputs.bankAcc;
+            document.getElementById('outputRemarks').textContent = inputs.remarks;
+            
+            // NEW: Payment Date Display
+            const paymentDisplay = formatDateForDisplay(inputs.paymentDate);
+            document.getElementById('outputPaymentDate').textContent = paymentDisplay;
+
+            // 4. Update Earnings Display
+            document.getElementById('displaySalary').textContent = formatCurrency(inputs.salary);
+            document.getElementById('displayOvertime').textContent = formatCurrency(inputs.overtime);
+            document.getElementById('displayCommission').textContent = formatCurrency(inputs.commission);
+            document.getElementById('displayBonus').textContent = formatCurrency(inputs.bonus);
+            document.getElementById('displayOtherEarnings').textContent = formatCurrency(inputs.otherEarnings);
+            
+            // 5. Update Deductions Display (Social Security removed)
+            document.getElementById('displayWithholdingTax').textContent = formatCurrency(inputs.withholdingTax);
+            document.getElementById('displayAbsentLate').textContent = formatCurrency(inputs.absentLate);
+            document.getElementById('displayOtherDeductions').textContent = formatCurrency(inputs.otherDeductions);
+            
+            // 5.5 Mock YTD Display removed
+
+
+            // 6. Update Totals
+            document.getElementById('displayTotalEarnings').textContent = formatCurrency(totalEarnings);
+            document.getElementById('displayTotalDeductions').textContent = formatCurrency(totalDeductions);
+            document.getElementById('displayNetPay').textContent = formatCurrency(netPay);
+        };
+
+        // Function to handle printing (PDF generation via browser print)
+        const printPayslip = () => {
+            // Get selected orientation
+            const orientation = document.querySelector('input[name="printOrientation"]:checked').value;
+            const body = document.body;
+            
+            // 1. Set orientation class for print CSS
+            body.classList.remove('landscape-print', 'portrait-print');
+            if (orientation === 'landscape') {
+                body.classList.add('landscape-print');
+                // Removed setting/clearing CSS variables
+            } else {
+                body.classList.add('portrait-print');
+                // Removed setting/clearing CSS variables
+            }
+            
+            // 2. Save original title
+            const originalTitle = document.title;
+    
+            // 3. Set new filename as document title (browser uses document.title as default PDF filename)
+            document.title = generatePdfFilename();
+
+            // 4. Call print
+            window.print();
+
+            // 5. Revert title and CSS classes after a short delay
+            setTimeout(() => {
+                document.title = originalTitle;
+                body.classList.remove('landscape-print', 'portrait-print');
+            }, 100); 
+        };
+        
+        // Function to generate and download a JPEG file using html2canvas
+        const generateJPEG = async () => {
+            const payslipElement = document.getElementById('payslipOutput');
+            const empCode = document.getElementById('empCode').value.trim() || 'unknown';
+            
+            const payrollStartDate = document.getElementById('payrollStartDate').value;
+            const payrollEndDate = document.getElementById('payrollEndDate').value;
+
+            // --- FILENAME LOGIC (for JPEG) ---
+            const formattedStart = formatDateForFilename(payrollStartDate);
+            const formattedEnd = formatDateForFilename(payrollEndDate);
+            
+            // Format: รหัสพนักงาน_DD-MM-YYYY - DD-MM-YYYY.jpeg
+            const filename = `${empCode}_${formattedStart} - ${formattedEnd}.jpeg`;
+            // ---------------------------
+
+            alertUser("กำลังสร้างไฟล์ JPEG... กรุณารอสักครู่");
+
+            try {
+                const canvas = await html2canvas(payslipElement, {
+                    scale: 2, // Increase resolution for better quality
+                    logging: false,
+                    useCORS: true,
+                    // ADDED THIS SETTING to try and allow local image loading when run from file://
+                    allowTaint: true, 
+                    // Remove input fields from rendering for a cleaner image
+                    ignoreElements: (element) => element.tagName === 'INPUT' || element.tagName === 'SELECT' || element.tagName === 'TEXTAREA'
+                });
+
+                // Convert canvas to base64 JPEG data URL (quality 0.9)
+                const imageDataURL = canvas.toDataURL('image/jpeg', 0.9);
+                
+                // Trigger download
+                const link = document.createElement('a');
+                link.href = imageDataURL;
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+                alertUser("ดาวน์โหลดไฟล์ JPEG สำเร็จ!");
+
+            } catch (error) {
+                console.error("Error generating JPEG:", error);
+                alertUser("เกิดข้อผิดพลาดในการสร้างไฟล์ JPEG");
+            }
+        };
+
+
+        // Attach event listeners to all relevant input fields and load templates
+        document.addEventListener('DOMContentLoaded', () => {
+            // Setup input listeners
+            const form = document.getElementById('payslipForm');
+            const inputs = form.querySelectorAll('.data-input, .earnings-input, .deductions-input');
+            
+            inputs.forEach(input => {
+                input.addEventListener('input', updatePayslip);
+            });
+
+            // Load templates from local storage and update payslip display
+            loadTemplateNames();
+            updatePayslip();
+        });
+    </script>
+</body>
+</html>
